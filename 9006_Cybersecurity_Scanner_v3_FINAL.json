@@ -1,0 +1,669 @@
+{
+  "name": "Cybersecurity Vulnerability Report Generator v3",
+  "nodes": [
+    {
+      "id": "node-note",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -260,
+        60
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 860,
+        "height": 500,
+        "content": "## \ud83d\udd10 Cybersecurity Vulnerability Report Generator\n\n### Tools Used (All via HackerTarget FREE API \u2014 no key needed)\n- **Nmap** \u2192 Open ports & services\n- **Nikto** \u2192 Web server vulnerabilities\n- **Whois** \u2192 Domain registration info\n- **DNS Lookup** \u2192 DNS records\n- **HTTP Headers** \u2192 Security headers check\n- **GeoIP** \u2192 Server location\n- **SSL Check** \u2192 Certificate info (ssl-checker.io)\n- **Safe Browsing** \u2192 Google threat check\n\n### Credentials Needed\n1. **Groq API** \u2192 https://console.groq.com (free) \u2192 paste key in Code node\n2. **pdflayer API** \u2192 https://pdflayer.com (100 free/month) \u2192 paste key in Code node\n3. **Gmail OAuth2** \u2192 n8n credentials\n4. **Google Safe Browsing** \u2192 paste key in Safe Browsing node URL\n\n### Flow\nForm \u2192 Parse \u2192 8 Parallel Scans \u2192 7 Chained Merges \u2192 Code (Groq AI + PDF) \u2192 Gmail"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "node-form",
+      "name": "Security Scan Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "position": [
+        200,
+        340
+      ],
+      "webhookId": "a1b2c3d4-e5f6-7890-abcd-ef1234560001",
+      "parameters": {
+        "formTitle": "\ud83d\udd10 Website Security Scanner",
+        "formDescription": "Enter a URL to run a full security audit using Nmap, Nikto, Whois, DNS, SSL and more. PDF report sent to your email.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Target URL",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "https://example.com"
+            },
+            {
+              "fieldLabel": "Your Email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "you@email.com"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "node-parse",
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        460,
+        340
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "targetUrl",
+              "type": "string",
+              "value": "={{ $json['Target URL'] || 'https://example.com' }}"
+            },
+            {
+              "id": "f2",
+              "name": "recipientEmail",
+              "type": "string",
+              "value": "={{ $json['Your Email'] || 'report@example.com' }}"
+            },
+            {
+              "id": "f3",
+              "name": "hostname",
+              "type": "string",
+              "value": "={{ $json['Target URL'].replace(/^https?:\\/\\//, '').split('/')[0].split(':')[0] }}"
+            },
+            {
+              "id": "f4",
+              "name": "timestamp",
+              "type": "string",
+              "value": "={{ new Date().toISOString().slice(0,19).replace('T',' ') }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+    {
+      "id": "node-nmap",
+      "name": "Nmap Port Scan",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        80
+      ],
+      "parameters": {
+        "url": "=https://api.hackertarget.com/nmap/?q={{ $json.hostname }}",
+        "method": "GET",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 60000
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-nikto",
+      "name": "Nikto Web Scan",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        200
+      ],
+      "parameters": {
+        "url": "=https://api.hackertarget.com/nikto/?q={{ $json.hostname }}",
+        "method": "GET",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 60000
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-whois",
+      "name": "Whois Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        320
+      ],
+      "parameters": {
+        "url": "=https://api.hackertarget.com/whois/?q={{ $json.hostname }}",
+        "method": "GET",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 30000
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-dns",
+      "name": "DNS Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        440
+      ],
+      "parameters": {
+        "url": "=https://api.hackertarget.com/dnslookup/?q={{ $json.hostname }}",
+        "method": "GET",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 30000
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-headers",
+      "name": "HTTP Headers Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        560
+      ],
+      "parameters": {
+        "url": "={{ $json.targetUrl }}",
+        "method": "GET",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-geoip",
+      "name": "GeoIP Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        680
+      ],
+      "parameters": {
+        "url": "=https://api.hackertarget.com/geoip/?q={{ $json.hostname }}",
+        "method": "GET",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 15000
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-ssl",
+      "name": "SSL Certificate Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        800
+      ],
+      "parameters": {
+        "url": "=https://ssl-checker.io/api/v1/check/{{ $json.hostname }}",
+        "method": "GET",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 15000
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-gsb",
+      "name": "Safe Browsing Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        760,
+        920
+      ],
+      "parameters": {
+        "url": "https://safebrowsing.googleapis.com/v4/threatMatches:find?key=YOUR_GOOGLE_API_KEY",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({client:{clientId:'n8n-scanner',clientVersion:'1.0'},threatInfo:{threatTypes:['MALWARE','SOCIAL_ENGINEERING','UNWANTED_SOFTWARE'],platformTypes:['ANY_PLATFORM'],threatEntryTypes:['URL'],threatEntries:[{url:$json.targetUrl}]}}) }}",
+        "options": {
+          "retryOnFail": true,
+          "maxRetries": 2,
+          "timeout": 15000
+        }
+      },
+      "typeVersion": 4.2
+    },
+    {
+      "id": "node-m1",
+      "name": "Merge 1",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        1060,
+        140
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "node-m2",
+      "name": "Merge 2",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        1260,
+        240
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "node-m3",
+      "name": "Merge 3",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        1460,
+        340
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "node-m4",
+      "name": "Merge 4",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        1660,
+        440
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "node-m5",
+      "name": "Merge 5",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        1860,
+        540
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "node-m6",
+      "name": "Merge 6",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        2060,
+        640
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "node-m7",
+      "name": "Merge 7",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        2260,
+        740
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "node-code",
+      "name": "AI Report Generator",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2520,
+        740
+      ],
+      "parameters": {
+        "jsCode": "\nconst allItems = $input.all();\nconst ctx = $('Parse Input').first().json;\n\n// \u2500\u2500 Extract each scan result by fingerprinting \u2500\u2500\nlet nmapData = '', niktoData = '', whoisData = '', dnsData = '';\nlet headersData = {}, geoipData = '', sslData = {}, gsbData = {};\n\nfor (const item of allItems) {\n  const j = item.json;\n  const txt = typeof j === 'string' ? j : (j.data || j.body || j.text || JSON.stringify(j));\n\n  if (typeof txt === 'string') {\n    if (txt.includes('Nmap scan') || txt.includes('PORT') || txt.includes('nmap')) nmapData = txt;\n    else if (txt.includes('Nikto') || txt.includes('OSVDB') || txt.includes('nikto')) niktoData = txt;\n    else if (txt.includes('Registrar') || txt.includes('Domain Name') || txt.includes('WHOIS')) whoisData = txt;\n    else if (txt.includes('IN A') || txt.includes('IN MX') || txt.includes('CNAME')) dnsData = txt;\n    else if (txt.includes('Country') || txt.includes('Latitude') || txt.includes('IP Address')) geoipData = txt;\n  }\n  if (j.statusCode && j.headers) headersData = j;\n  if (j.host && j.valid !== undefined) sslData = j;\n  if ('matches' in j || Object.keys(j).length === 0) gsbData = j;\n}\n\n// \u2500\u2500 Build scan summary \u2500\u2500\nconst summary = {\n  nmap: nmapData || 'Scan timeout or no open ports found',\n  nikto: niktoData || 'No vulnerabilities detected or scan timeout',\n  whois: whoisData || 'Whois data unavailable',\n  dns: dnsData || 'DNS records unavailable',\n  headers: {\n    statusCode: headersData.statusCode || 'N/A',\n    server: headersData.headers?.['server'] || 'Unknown',\n    strictTransportSecurity: headersData.headers?.['strict-transport-security'] || 'MISSING \u274c',\n    xFrameOptions: headersData.headers?.['x-frame-options'] || 'MISSING \u274c',\n    xContentTypeOptions: headersData.headers?.['x-content-type-options'] || 'MISSING \u274c',\n    contentSecurityPolicy: headersData.headers?.['content-security-policy'] || 'MISSING \u274c',\n    referrerPolicy: headersData.headers?.['referrer-policy'] || 'MISSING \u274c',\n    permissionsPolicy: headersData.headers?.['permissions-policy'] || 'MISSING \u274c'\n  },\n  geoip: geoipData || 'Location unavailable',\n  ssl: {\n    host: sslData.host || ctx.hostname,\n    valid: sslData.valid || false,\n    validTill: sslData.valid_till || 'Unknown',\n    daysUntilExpiry: sslData.days_until_expiry || 'Unknown',\n    issuer: sslData.issuer || 'Unknown',\n    hsts: sslData.hsts || false\n  },\n  safeBrowsing: {\n    clean: !gsbData?.matches || gsbData.matches.length === 0,\n    threatCount: gsbData?.matches?.length || 0,\n    threats: gsbData?.matches || []\n  }\n};\n\n// \u2500\u2500 Build Groq prompt \u2500\u2500\nconst prompt = `You are a senior cybersecurity analyst. Generate a COMPLETE, BEAUTIFUL, PROFESSIONAL dark-themed HTML security audit report.\n\nTARGET: ${ctx.targetUrl}\nHOSTNAME: ${ctx.hostname}\nSCAN DATE: ${ctx.timestamp}\n\n=== NMAP PORT SCAN RESULTS ===\n${summary.nmap}\n\n=== NIKTO WEB VULNERABILITY SCAN ===\n${summary.nikto}\n\n=== WHOIS DOMAIN INFORMATION ===\n${summary.whois}\n\n=== DNS RECORDS ===\n${summary.dns}\n\n=== SERVER GEOLOCATION ===\n${summary.geoip}\n\n=== SSL/TLS CERTIFICATE ===\n${JSON.stringify(summary.ssl, null, 2)}\n\n=== HTTP SECURITY HEADERS ===\n${JSON.stringify(summary.headers, null, 2)}\n\n=== GOOGLE SAFE BROWSING ===\n${JSON.stringify(summary.safeBrowsing, null, 2)}\n\nSTRICT HTML REQUIREMENTS:\n1. Fully self-contained HTML with ALL CSS inline - no external resources\n2. Dark professional theme: body bg #0d1117, cards #161b22, text #e6edf3, borders #30363d\n3. Large header section with: target URL, scan date, overall RISK SCORE (0-100) with colored badge\n4. Risk badge colors: Critical(80-100)=#ff4444, High(60-79)=#ff8800, Medium(40-59)=#ffcc00, Low(0-39)=#00cc66\n5. Sections (each in a card with border-radius:12px):\n   - \ud83d\udcca Executive Summary (3-4 sentences, overall risk assessment)\n   - \ud83d\udd0d Open Ports & Services (table from Nmap: Port|State|Service|Risk)\n   - \ud83d\udd77\ufe0f Web Vulnerabilities (table from Nikto: Finding|Severity|Description|Recommendation)\n   - \ud83c\udf10 Domain Intelligence (Whois + DNS + GeoIP info)\n   - \ud83d\udd12 SSL/TLS Analysis (cert validity, expiry, issuer, HSTS)\n   - \ud83d\udee1\ufe0f HTTP Security Headers (table: Header|Status|Impact|Fix)\n   - \u2601\ufe0f Threat Intelligence (Safe Browsing status)\n   - \u26a0\ufe0f Vulnerability Findings Table (Finding|Severity|CVSS|Recommendation)\n   - \ud83d\udd27 Top 10 Remediation Steps (numbered, prioritized)\n   - Footer with disclaimer\n6. Severity badge style: inline-block, padding 3px 10px, border-radius 12px, font-weight bold\n7. Tables: striped rows, hover effect, full width\n8. Make it look like a $500 professional penetration testing report\n9. Output ONLY raw HTML starting with <!DOCTYPE html> - absolutely nothing else`;\n\n// \u2500\u2500 Call Groq AI \u2500\u2500\nconst groqResponse = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://api.groq.com/openai/v1/chat/completions',\n  headers: {\n    'Authorization': 'Bearer YOUR_GROQ_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: {\n    model: 'llama-3.3-70b-versatile',\n    messages: [{ role: 'user', content: prompt }],\n    max_tokens: 8192,\n    temperature: 0.3\n  },\n  json: true\n});\n\nlet html = groqResponse?.choices?.[0]?.message?.content || '';\nhtml = html.replace(/^```html\\s*/i,'').replace(/^```\\s*/i,'').replace(/\\s*```$/i,'').trim();\nif (!html || html.length < 200) {\n  html = `<!DOCTYPE html><html><body style=\"background:#0d1117;color:#e6edf3;font-family:Arial\"><h1>Security Report - ${ctx.targetUrl}</h1><p>Report generation failed. Please retry.</p></body></html>`;\n}\n\n// \u2500\u2500 Convert to PDF via pdflayer \u2500\u2500\nconst pdfResp = await this.helpers.httpRequest({\n  method: 'GET',\n  url: `https://api.pdflayer.com/api/convert?access_key=YOUR_PDFLAYER_KEY&document_html=${encodeURIComponent(html)}&page_size=A4&margin_top=15&margin_bottom=15&margin_left=10&margin_right=10&accept_lang=en-US`,\n  encoding: 'arraybuffer',\n  returnFullResponse: true\n});\n\nconst base64Pdf = Buffer.from(pdfResp.body).toString('base64');\nconst ts = ctx.timestamp.replace(/[: ]/g, '-').slice(0,19);\n\nreturn [{\n  json: {\n    targetUrl: ctx.targetUrl,\n    hostname: ctx.hostname,\n    recipientEmail: ctx.recipientEmail,\n    timestamp: ctx.timestamp,\n    reportReady: true\n  },\n  binary: {\n    report: {\n      data: base64Pdf,\n      mimeType: 'application/pdf',\n      fileName: `Security_Report_${ctx.hostname}_${ts}.pdf`,\n      fileExtension: 'pdf'\n    }\n  }\n}];\n"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "node-gmail",
+      "name": "Send Report Email",
+      "type": "n8n-nodes-base.gmail",
+      "position": [
+        2780,
+        740
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.recipientEmail }}",
+        "subject": "=\ud83d\udd10 Security Audit Report \u2014 {{ $json.hostname }} | {{ $json.timestamp }}",
+        "message": "=<div style='font-family:Arial,sans-serif;max-width:600px;padding:32px;background:#0d1117;color:#e6edf3;border-radius:12px'><h2 style='color:#58a6ff'>\ud83d\udd10 Security Audit Report Ready</h2><p>Your automated security scan for <strong style='color:#fff'>{{ $json.targetUrl }}</strong> has completed.</p><p>The full PDF report is attached and includes:</p><ul><li>\ud83d\udd0d Nmap Port & Service Scan</li><li>\ud83d\udd77\ufe0f Nikto Web Vulnerability Scan</li><li>\ud83c\udf10 Whois & DNS Intelligence</li><li>\ud83d\udd12 SSL/TLS Certificate Analysis</li><li>\ud83d\udee1\ufe0f HTTP Security Headers Audit</li><li>\u2601\ufe0f Google Safe Browsing Status</li><li>\ud83d\udd27 Top 10 Remediation Steps</li></ul><p style='color:#8b949e;font-size:12px'>Scan Date: {{ $json.timestamp }}</p><hr style='border-color:#30363d'/><p style='color:#8b949e;font-size:11px'>\u26a0\ufe0f This is an automated report. Complement with manual penetration testing for critical systems.</p></div>",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "report"
+              }
+            ]
+          },
+          "emailType": "html"
+        }
+      },
+      "typeVersion": 2.1,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "id": "node-respond",
+      "name": "Form Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [
+        3040,
+        740
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=\u2705 Security scan started for {{ $('Parse Input').item.json.targetUrl }}. PDF report will be sent to {{ $('Parse Input').item.json.recipientEmail }} in 2-3 minutes.",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "typeVersion": 1.1
+    }
+  ],
+  "connections": {
+    "Security Scan Form": {
+      "main": [
+        [
+          {
+            "node": "Parse Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Input": {
+      "main": [
+        [
+          {
+            "node": "Nmap Port Scan",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Nikto Web Scan",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Whois Lookup",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "DNS Lookup",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Headers Check",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "GeoIP Lookup",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SSL Certificate Check",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Safe Browsing Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nmap Port Scan": {
+      "main": [
+        [
+          {
+            "node": "Merge 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nikto Web Scan": {
+      "main": [
+        [
+          {
+            "node": "Merge 1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 1": {
+      "main": [
+        [
+          {
+            "node": "Merge 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Whois Lookup": {
+      "main": [
+        [
+          {
+            "node": "Merge 2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 2": {
+      "main": [
+        [
+          {
+            "node": "Merge 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DNS Lookup": {
+      "main": [
+        [
+          {
+            "node": "Merge 3",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 3": {
+      "main": [
+        [
+          {
+            "node": "Merge 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Headers Check": {
+      "main": [
+        [
+          {
+            "node": "Merge 4",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 4": {
+      "main": [
+        [
+          {
+            "node": "Merge 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GeoIP Lookup": {
+      "main": [
+        [
+          {
+            "node": "Merge 5",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 5": {
+      "main": [
+        [
+          {
+            "node": "Merge 6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SSL Certificate Check": {
+      "main": [
+        [
+          {
+            "node": "Merge 6",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 6": {
+      "main": [
+        [
+          {
+            "node": "Merge 7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe Browsing Check": {
+      "main": [
+        [
+          {
+            "node": "Merge 7",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 7": {
+      "main": [
+        [
+          {
+            "node": "AI Report Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Report Generator": {
+      "main": [
+        [
+          {
+            "node": "Send Report Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Report Email": {
+      "main": [
+        [
+          {
+            "node": "Form Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
